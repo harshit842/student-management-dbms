@@ -4,9 +4,9 @@ setlocal
 set "PROJECT_DIR=%~dp0"
 cd /d "%PROJECT_DIR%"
 
-set "DB_URL=jdbc:mysql://localhost:3306/student_management_db"
-set "DB_USER=root"
-set "DB_PASSWORD=Password@123"
+if "%DB_URL%"=="" set "DB_URL=jdbc:mysql://localhost:3306/student_management_db"
+if "%DB_USER%"=="" set "DB_USER=root"
+if "%DB_PASSWORD%"=="" set /p "DB_PASSWORD=Enter MySQL password for %DB_USER%: "
 
 set "MAVEN_CMD=mvn"
 where mvn >nul 2>nul

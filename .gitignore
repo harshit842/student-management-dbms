@@ -1,6 +1,8 @@
 out/
 target/
 data/
+exports/
+classpath.txt
 *.class
 *.log
 .idea/
