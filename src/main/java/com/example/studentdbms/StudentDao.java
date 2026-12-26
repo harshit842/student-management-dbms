@@ -6,10 +6,14 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 public class StudentDao {
     public int create(Student student) throws SQLException {
+        Student normalized = StudentValidator.normalize(student);
         String sql = """
                 INSERT INTO students (name, email, phone, department, enrollment_year)
                 VALUES (?, ?, ?, ?, ?)
@@ -17,7 +21,7 @@ public class StudentDao {
 
         try (Connection connection = DatabaseConfig.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-            fillStudentFields(statement, student);
+            fillStudentFields(statement, normalized);
             statement.executeUpdate();
 
             try (ResultSet keys = statement.getGeneratedKeys()) {
@@ -69,14 +73,15 @@ public class StudentDao {
         String sql = """
                 SELECT id, name, email, phone, department, enrollment_year
                 FROM students
-                WHERE name LIKE ?
-                   OR email LIKE ?
-                   OR phone LIKE ?
-                   OR department LIKE ?
+                WHERE LOWER(name) LIKE ?
+                   OR LOWER(email) LIKE ?
+                   OR LOWER(phone) LIKE ?
+                   OR LOWER(department) LIKE ?
                 ORDER BY id
                 """;
 
-        String searchPattern = "%" + keyword + "%";
+        String normalizedKeyword = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
+        String searchPattern = "%" + normalizedKeyword + "%";
         try (Connection connection = DatabaseConfig.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, searchPattern);
@@ -90,7 +95,36 @@ public class StudentDao {
         }
     }
 
+    public int countAll() throws SQLException {
+        String sql = "SELECT COUNT(*) FROM students";
+        try (Connection connection = DatabaseConfig.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet resultSet = statement.executeQuery()) {
+            return resultSet.next() ? resultSet.getInt(1) : 0;
+        }
+    }
+
+    public Map<String, Integer> countByDepartment() throws SQLException {
+        String sql = """
+                SELECT department, COUNT(*) AS student_count
+                FROM students
+                GROUP BY department
+                ORDER BY student_count DESC, department ASC
+                """;
+
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        try (Connection connection = DatabaseConfig.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet resultSet = statement.executeQuery()) {
+            while (resultSet.next()) {
+                counts.put(resultSet.getString("department"), resultSet.getInt("student_count"));
+            }
+        }
+        return counts;
+    }
+
     public boolean update(Student student) throws SQLException {
+        Student normalized = StudentValidator.normalize(student);
         String sql = """
                 UPDATE students
                 SET name = ?, email = ?, phone = ?, department = ?, enrollment_year = ?
@@ -99,8 +133,8 @@ public class StudentDao {
 
         try (Connection connection = DatabaseConfig.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
-            fillStudentFields(statement, student);
-            statement.setInt(6, student.id());
+            fillStudentFields(statement, normalized);
+            statement.setInt(6, normalized.id());
             return statement.executeUpdate() > 0;
         }
     }
@@ -113,6 +147,18 @@ public class StudentDao {
             statement.setInt(1, id);
             return statement.executeUpdate() > 0;
         }
+    }
+
+    public static boolean isDuplicateEmailError(SQLException exception) {
+        SQLException current = exception;
+        while (current != null) {
+            String sqlState = current.getSQLState();
+            if ("23000".equals(sqlState) || "23505".equals(sqlState) || current.getErrorCode() == 1062) {
+                return true;
+            }
+            current = current.getNextException();
+        }
+        return false;
     }
 
     private void fillStudentFields(PreparedStatement statement, Student student) throws SQLException {

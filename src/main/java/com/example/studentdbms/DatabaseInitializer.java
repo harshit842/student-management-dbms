@@ -39,8 +39,15 @@ public final class DatabaseInitializer {
         if (databaseName.isBlank()) {
             return;
         }
+        if (!databaseName.matches("[A-Za-z0-9_]+")) {
+            throw new SQLException("Invalid MySQL database name in DB_URL: " + databaseName);
+        }
 
-        String serverUrl = url.substring(0, url.indexOf(databaseName));
+        int optionStart = url.indexOf('?');
+        String urlWithoutOptions = optionStart >= 0 ? url.substring(0, optionStart) : url;
+        String options = optionStart >= 0 ? url.substring(optionStart) : "";
+        int lastSlash = urlWithoutOptions.lastIndexOf('/');
+        String serverUrl = urlWithoutOptions.substring(0, lastSlash + 1) + options;
         try (Connection connection = java.sql.DriverManager.getConnection(
                 serverUrl,
                 DatabaseConfig.getUser(),
@@ -50,17 +57,17 @@ public final class DatabaseInitializer {
         }
     }
 
-    private static String extractMySqlDatabaseName(String url) {
-        int lastSlash = url.lastIndexOf('/');
-        if (lastSlash < 0 || lastSlash == url.length() - 1) {
+    static String extractMySqlDatabaseName(String url) {
+        int optionStart = url.indexOf('?');
+        String urlWithoutOptions = optionStart >= 0 ? url.substring(0, optionStart) : url;
+        int lastSlash = urlWithoutOptions.lastIndexOf('/');
+        if (lastSlash < 0 || lastSlash == urlWithoutOptions.length() - 1) {
             return "";
         }
-
-        String databaseAndOptions = url.substring(lastSlash + 1);
-        int optionStart = databaseAndOptions.indexOf('?');
-        if (optionStart >= 0) {
-            return databaseAndOptions.substring(0, optionStart);
+        // Ignore the "://" in "jdbc:mysql://"
+        if (lastSlash > 0 && urlWithoutOptions.charAt(lastSlash - 1) == '/') {
+            return "";
         }
-        return databaseAndOptions;
+        return urlWithoutOptions.substring(lastSlash + 1).trim();
     }
 }
